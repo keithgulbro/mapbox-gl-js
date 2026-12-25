@@ -168,6 +168,76 @@ test('VectorTileWorkerSource#reloadTile does not reparse tiles with no vectorTil
     expect(parse).not.toHaveBeenCalled();
 });
 
+function loadFixtureTile(params, callback: LoadVectorDataCallback) {
+    return callback(null, {
+        vectorTile: new VectorTile(new PbfReader(rawTileData)),
+        rawData: rawTileData,
+        headers: new Headers()
+    });
+}
+
+function createSpriteWaitSource() {
+    const layerIndex = new StyleLayerIndex([{
+        id: 'test',
+        source: 'source',
+        'source-layer': 'water',
+        type: 'fill'
+    }]);
+    const source = new VectorTileWorkerSource({actor, layerIndex, availableImages: [], availableModels: [], isSpriteLoaded: false});
+    source.loadVectorData = loadFixtureTile;
+    return source;
+}
+
+const spriteWaitTileParams = {
+    source: 'source',
+    uid: 0,
+    tileID: {overscaledZ: 0, wrap: 0, canonical: {x: 0, y: 0, z: 0, w: 0}},
+    projection: getProjection({name: 'mercator'}),
+    request: {url: 'http://localhost:2900/faketile.pbf'}
+};
+
+test('VectorTileWorkerSource#reloadTile reparses a tile that is waiting for the sprite', async () => {
+    // https://github.com/mapbox/mapbox-gl-js/issues/13768
+    const source = createSpriteWaitSource();
+    const loadPromise = source.loadTile(spriteWaitTileParams);
+    // loadVectorData resolves synchronously, so the tile is parked in `loaded` after this tick.
+    await Promise.resolve();
+    expect(source.loaded[0]).toBeTruthy();
+
+    const reloadPromise = source.reloadTile(spriteWaitTileParams);
+
+    source.isSpriteLoaded = true;
+    source.fire('isSpriteLoaded');
+
+    const loaded = await loadPromise;
+    const reloaded = await reloadPromise;
+
+    expect(loaded.buckets.length).toBeGreaterThan(0);
+    expect(reloaded).toBeTruthy();
+    expect(reloaded.buckets.length).toBeGreaterThan(0);
+});
+
+test('VectorTileWorkerSource#reloadTile cancels a stale reload while waiting for the sprite', async () => {
+    const source = createSpriteWaitSource();
+    const loadPromise = source.loadTile(spriteWaitTileParams);
+    await Promise.resolve();
+    expect(source.loaded[0]).toBeTruthy();
+
+    const staleReload = source.reloadTile(spriteWaitTileParams);
+    const latestReload = source.reloadTile(spriteWaitTileParams);
+    await expect(staleReload).rejects.toMatchObject({name: 'AbortError'});
+
+    source.isSpriteLoaded = true;
+    source.fire('isSpriteLoaded');
+
+    const loaded = await loadPromise;
+    const reloaded = await latestReload;
+
+    expect(loaded.buckets.length).toBeGreaterThan(0);
+    expect(reloaded).toBeTruthy();
+    expect(reloaded.buckets.length).toBeGreaterThan(0);
+});
+
 test('VectorTileWorkerSource#loadTile forwards response headers', async () => {
     const headers = new Headers();
     headers.set('Cache-Control', 'max-age=30');

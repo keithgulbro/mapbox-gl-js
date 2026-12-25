@@ -201,6 +201,8 @@ class VectorTileWorkerSource extends Evented implements WorkerSource {
 
         this.loaded = this.loaded || {};
         this.loaded[uid] = workerTile;
+        // `_parse` may wait for the sprite before `WorkerTile.parse` sets status.
+        workerTile.status = 'parsing';
 
         let result: WorkerSourceVectorTileResult | null | undefined;
         try {
@@ -255,22 +257,20 @@ class VectorTileWorkerSource extends Evented implements WorkerSource {
                     else resolve(data);
                 };
 
-                if (workerTile.status === 'parsing') {
+                if (workerTile.status !== 'done') {
                     const staleReload = workerTile.reloadCallback;
                     if (staleReload) {
                         delete workerTile.reloadCallback;
                         staleReload(new DOMException('Canceling stale tile reload.', 'AbortError'));
                     }
                     workerTile.reloadCallback = done;
-                } else if (workerTile.status === 'done') {
+                } else {
                     // if there was no vector tile data on the initial load, don't try and re-parse tile
                     if (workerTile.vectorTile) {
                         workerTile.parse(workerTile.vectorTile, this.layerIndex, this.availableImages, this.availableModels, this.actor, done);
                     } else {
                         done();
                     }
-                } else {
-                    resolve(undefined);
                 }
             });
         }

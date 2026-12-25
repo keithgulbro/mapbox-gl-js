@@ -1,5 +1,6 @@
 ## Unreleased
 
+- Fix GeoJSON tiles staying empty when they are reloaded while waiting for the sprite to load.
 - Fix a crash when `setPaintProperty` replaces a data-driven color with a constant.
 - Compute frame-wide shader uniforms once per frame and reduce redundant per-draw uniform work.
 - Improve rendering performance of translucent `building`, `fill-extrusion` and `model` layers by using a cheaper fragment shader for their depth pre-pass.
